@@ -48,4 +48,4 @@ import App from './App.vue'
 createApp(App).use(createPinia()).mount('#app')
 ```
 
-组件使用请参见文档站。
+组件使用请参见[文档站](https://dev-yuxin.github.io/chat-ag-ui-vue/)。

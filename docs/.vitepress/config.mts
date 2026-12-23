@@ -2,6 +2,8 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   lang: 'zh-CN',
+  // GitHub Pages 项目页路径 https://<user>.github.io/chat-ag-ui-vue/
+  base: '/chat-ag-ui-vue/',
   title: 'Chat AG UI Vue',
   themeConfig: {
     sidebar: [

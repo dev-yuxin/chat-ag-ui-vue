@@ -1,12 +1,9 @@
-// 综合案例本地 SSE 服务（零依赖）
-// 启动：仓库根目录执行 node docs/demo/server.js
-// 接口：POST http://localhost:3001/sse
-//   - 普通对话 payload: { threadId, messages } => 固定 md 文本流 + greet 工具调用
+// 综合案例浏览器内 mock SSE（零依赖，无需后端）
+// 原理：拦截 window.fetch 对 SSE_URL 的请求，用 ReadableStream 模拟服务端流式响应
+//   - 普通对话 payload: { threadId, ... } => 固定 md 文本流 + greet 工具调用
 //   - 工具提交 payload: { threadId, toolCallId, arguments } => Activity 流程 + ToolResult
-import { createServer } from 'node:http'
-import { randomUUID } from 'node:crypto'
 
-const PORT = 3001
+export const SSE_URL = '/mock-sse'
 
 // 固定返回的一大段 markdown 文本（不关心用户发了什么）
 const MD_TEXT = `# AG-UI 综合案例
@@ -51,89 +48,40 @@ await engine.send('/sse', {
 文本输出结束后，会收到一个名为 \`greet\` 的工具调用：请在下方表单中输入名字（默认 **张三**，必填），点击「确定」后服务端将依次执行三个流程，并返回问候结果。详见 [chat-ag-ui-engine](https://github.com/dev-yuxin/chat-ag-ui-engine)。
 `
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // 按固定长度切块，模拟流式增量
-function chunks(str, size) {
-  const list = []
+function chunks(str: string, size: number) {
+  const list: string[] = []
   for (let i = 0; i < str.length; i += size) list.push(str.slice(i, i + size))
   return list
 }
 
-createServer(async (req, res) => {
-  // 引擎 send() 默认 credentials: 'include'，ACAO 必须回显 Origin 且允许凭证
-  const cors = {
-    'Access-Control-Allow-Origin': req.headers.origin ?? '*',
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  }
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, cors)
-    res.end()
-    return
-  }
-  if (req.method !== 'POST' || req.url !== '/sse') {
-    res.writeHead(404, cors)
-    res.end()
-    return
-  }
-
-  let payload
-  try {
-    const body = await new Promise((resolve, reject) => {
-      let data = ''
-      req.on('data', (c) => (data += c))
-      req.on('end', () => resolve(data))
-      req.on('error', reject)
-    })
-    payload = JSON.parse(body || '{}')
-  } catch {
-    res.writeHead(400, cors)
-    res.end()
-    return
-  }
-
-  res.writeHead(200, {
-    ...cors,
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive',
-  })
-
-  // 客户端 stop()/断开后停止写事件
-  let closed = false
-  res.on('close', () => (closed = true))
-  const send = (event) => {
-    if (!closed) res.write(`data: ${JSON.stringify({ timestamp: Date.now(), ...event })}\n\n`)
-  }
-
-  const threadId = payload.threadId || randomUUID()
-  const runId = randomUUID()
-  send({ type: 'RUN_STARTED', threadId, runId })
+// 事件序列与原 SSE 服务一致
+async function* mockEvents(payload: Record<string, any>) {
+  const threadId = payload.threadId || crypto.randomUUID()
+  const runId = crypto.randomUUID()
+  yield { type: 'RUN_STARTED', threadId, runId }
 
   // 模拟思考耗时：隔 2s 再下发内容，便于观察 pending 提示
   await sleep(2000)
-  if (closed) return
 
   if (!payload.toolCallId) {
     // 普通对话：固定 md 文本流 + greet 工具调用（表单默认值张三）
-    const messageId = randomUUID()
-    const toolCallId = randomUUID()
-    send({ type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' })
+    const messageId = crypto.randomUUID()
+    const toolCallId = crypto.randomUUID()
+    yield { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' }
     for (const delta of chunks(MD_TEXT, 6)) {
-      if (closed) return
-      send({ type: 'TEXT_MESSAGE_CONTENT', messageId, delta })
+      yield { type: 'TEXT_MESSAGE_CONTENT', messageId, delta }
       await sleep(30)
     }
-    send({ type: 'TEXT_MESSAGE_END', messageId })
-    send({ type: 'TOOL_CALL_START', toolCallId, toolCallName: 'greet', parentMessageId: messageId })
+    yield { type: 'TEXT_MESSAGE_END', messageId }
+    yield { type: 'TOOL_CALL_START', toolCallId, toolCallName: 'greet', parentMessageId: messageId }
     for (const delta of chunks(JSON.stringify({ name: '张三' }), 4)) {
-      if (closed) return
-      send({ type: 'TOOL_CALL_ARGS', toolCallId, delta })
+      yield { type: 'TOOL_CALL_ARGS', toolCallId, delta }
       await sleep(60)
     }
-    send({ type: 'TOOL_CALL_END', toolCallId })
+    yield { type: 'TOOL_CALL_END', toolCallId }
   } else {
     // 工具提交：payload 携带 toolCallId + arguments
     const { toolCallId } = payload
@@ -144,23 +92,51 @@ createServer(async (req, res) => {
     // 第二轮只回传 Activity + Result：toolCall 已在首轮挂载，
     // 不重发 START/ARGS/END，避免多渲染一张表单
     // Activity：流程一 → 流程二 → 流程三
-    const messageId = randomUUID()
+    const messageId = crypto.randomUUID()
     const steps = [
       { name: '流程一', status: 'doing' },
       { name: '流程二', status: 'pending' },
       { name: '流程三', status: 'pending' },
     ]
-    send({ type: 'ACTIVITY_SNAPSHOT', messageId, activityType: 'process', content: { steps } })
+    yield { type: 'ACTIVITY_SNAPSHOT', messageId, activityType: 'process', content: { steps } }
     for (let i = 0; i < steps.length; i++) {
       await sleep(800)
-      if (closed) return
       const patch = [{ op: 'replace', path: `/steps/${i}/status`, value: 'done' }]
       if (i + 1 < steps.length) patch.push({ op: 'replace', path: `/steps/${i + 1}/status`, value: 'doing' })
-      send({ type: 'ACTIVITY_DELTA', messageId, activityType: 'process', patch })
+      yield { type: 'ACTIVITY_DELTA', messageId, activityType: 'process', patch }
     }
-    send({ type: 'TOOL_CALL_RESULT', messageId: randomUUID(), toolCallId, content: `你好，${name}`, role: 'tool' })
+    yield { type: 'TOOL_CALL_RESULT', messageId: crypto.randomUUID(), toolCallId, content: `你好，${name}`, role: 'tool' }
   }
 
-  send({ type: 'RUN_FINISHED', threadId, runId })
-  res.end()
-}).listen(PORT, () => console.log(`SSE demo server: http://localhost:${PORT}/sse`))
+  yield { type: 'RUN_FINISHED', threadId, runId }
+}
+
+// 仅浏览器安装（VitePress SSR 构建时跳过）；只拦截 SSE_URL，其余请求透传原生 fetch
+if (typeof window !== 'undefined') {
+  const nativeFetch = window.fetch.bind(window)
+  window.fetch = async (input, init) => {
+    if (input !== SSE_URL) return nativeFetch(input, init)
+    const payload = JSON.parse(String(init?.body ?? '{}'))
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream({
+      start(controller) {
+        // 客户端 stop()/断开后停止写事件并关流
+        let closed = false
+        const close = () => {
+          if (closed) return
+          closed = true
+          controller.close()
+        }
+        init?.signal?.addEventListener('abort', close)
+        ;(async () => {
+          for await (const event of mockEvents(payload)) {
+            if (closed) return
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ timestamp: Date.now(), ...event })}\n\n`))
+          }
+          close()
+        })()
+      },
+    })
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+  }
+}

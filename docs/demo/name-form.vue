@@ -13,6 +13,7 @@
 import { ref } from 'vue'
 import type { AssistantMessage, ToolCall } from 'chat-ag-ui-engine'
 import { useChatStore } from 'chat-ag-ui-vue'
+import { SSE_URL } from './mock-sse'
 
 defineOptions({ name: 'NameForm' })
 
@@ -31,7 +32,6 @@ const parseName = (json: string) => {
   }
 }
 
-const SSE_URL = 'http://localhost:3001/sse'
 const store = useChatStore()
 const name = ref(parseName(props.toolCall.function.arguments))
 const error = ref('')

@@ -39,6 +39,7 @@ import type { UserMessage } from 'chat-ag-ui-engine'
 import NameForm from './name-form.vue'
 import ProcessActivity from './process-activity.vue'
 import GreetResult from './greet-result.vue'
+import { SSE_URL } from './mock-sse'
 
 defineOptions({ name: 'ChatDemo' })
 
@@ -48,8 +49,6 @@ interface AttachmentFile {
   mimetype: string
   size: number
 }
-
-const SSE_URL = 'http://localhost:3001/sse'
 
 const store = useChatStore()
 

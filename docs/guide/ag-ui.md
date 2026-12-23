@@ -1,3 +1,4 @@
+# AG-UI 协议
 ## 什么是 AG-UI 协议
 
 AG-UI（Agent-User Interaction Protocol）是一个开放的事件流协议，标准化 **AI Agent 后端与前端 UI 之间的实时通信**，由 CopilotKit 团队发起。本组件库即基于该协议构建。

@@ -1,0 +1,13 @@
+/* VitePress 的 .vp-doc table{display:block} 等未分层样式，优先级高于组件库
+   放在 @layer components 里的 markstream 表格样式，会把表格打回块级盒、
+   内部按内容收缩，导致右侧留白。这里把 demo 内的表格元素回退到 components
+   层（即 markstream 的样式），还原其表格外观。 */
+.vp-doc .demo table,
+.vp-doc .demo th,
+.vp-doc .demo td,
+.vp-doc .demo tr {
+  all: revert-layer;
+  /* all 会一并回退掉 demo 作用域里的 box-sizing，markstream 层未声明它，
+     需补回 border-box，否则 width:100% + 边框会溢出 2px */
+  box-sizing: border-box;
+}

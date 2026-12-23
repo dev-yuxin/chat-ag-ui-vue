@@ -1,0 +1,24 @@
+/* 单行文本溢出省略号，在文本元素上 @include */
+@mixin ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 可滚动区域的细滚动条样式，在滚动容器上 @include */
+@mixin thin-scrollbar {
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.15);
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

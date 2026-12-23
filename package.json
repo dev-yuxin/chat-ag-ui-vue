@@ -1,0 +1,14 @@
+{
+  "name": "chat-ag-ui-vue",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "docs"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/components",
+    "dev": "npm run build && npm run dev -w docs",
+    "docs:build": "npm run build && npm run build -w docs",
+    "pub": "npm publish -w packages/components"
+  }
+}

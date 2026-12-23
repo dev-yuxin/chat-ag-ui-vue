@@ -1,0 +1,2 @@
+/* MarkdownRender 组件样式，放入 components 层避免覆盖宿主未分层样式 */
+@import "markstream-vue/index.css" layer(components);

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="chat-scroll-ring" x1="20" y1="1" x2="39" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3b82f6" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <circle cx="20" cy="20" r="19" stroke="#dbeafe" stroke-width="2"/>
+  <path d="M20 1 A19 19 0 0 1 39 20" stroke="url(#chat-scroll-ring)" stroke-width="2" stroke-linecap="round"/>
+</svg>

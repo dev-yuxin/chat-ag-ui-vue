@@ -25,6 +25,10 @@
     "registry": "https://registry.npmjs.org/",
     "access": "public"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dev-yuxin/chat-ag-ui-vue"
+  },
   "scripts": {
     "build": "vite build",
     "prepublishOnly": "npm run build"

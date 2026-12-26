@@ -193,6 +193,7 @@ if (typeof window !== 'undefined') {
 import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import { ChatInput, ChatMessages, ChatScroll, useChatStore } from 'chat-ag-ui-vue'
+import type { AttachmentFile } from 'chat-ag-ui-vue'
 import type { UserMessage } from 'chat-ag-ui-engine'
 import NameForm from './name-form.vue'
 import ProcessActivity from './process-activity.vue'
@@ -200,13 +201,6 @@ import GreetResult from './greet-result.vue'
 import { SSE_URL } from './mock-sse'
 
 defineOptions({ name: 'ChatDemo' })
-
-interface AttachmentFile {
-  url: string
-  filename: string
-  mimetype: string
-  size: number
-}
 
 const store = useChatStore()
 
@@ -266,6 +260,7 @@ const onFileChange = () => {
       filename: file.name,
       mimetype: file.type,
       size: file.size,
+      lastModified: file.lastModified,
     })
   }
   if (fileInput.value) fileInput.value.value = ''

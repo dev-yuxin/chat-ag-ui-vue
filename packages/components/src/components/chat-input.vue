@@ -62,9 +62,10 @@ const doSend = () => {
     const source = file.url || !file.base64
       ? { type: 'url' as const, value: file.url ?? '' }
       : { type: 'data' as const, value: file.base64, mimeType: file.mimetype ?? '' }
+    const metadata = { mimeType: file.mimetype, filename: file.filename, size: file.size, lastModified: file.lastModified }
     contents.push(isImage
-      ? { type: 'image', id: file.id, source }
-      : { type: 'document', id: file.id, source, metadata: { mimeType: file.mimetype, filename: file.filename, size: file.size, lastModified: file.lastModified } })
+      ? { type: 'image', id: file.id, source, metadata }
+      : { type: 'document', id: file.id, source, metadata })
   }
   const userMessage: UserMessage = {
     id: uuidv4(),

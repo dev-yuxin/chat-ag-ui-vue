@@ -10,6 +10,7 @@ import './styles/index.scss'
 
 export { ChatAttachment, ChatAttachments, ChatInput, ChatMessage, ChatMessages, ChatScroll, MarkdownRender }
 export { useChatStore } from './store/useChatStore'
+export type { AttachmentFile } from './components/types'
 
 
 export default {

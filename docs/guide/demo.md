@@ -12,10 +12,12 @@ import ChatDemo from '../demo/demo.vue'
 
 ## mock-sse.ts
 ```ts
-// 综合案例浏览器内 mock SSE（零依赖，无需后端）
+// 综合案例浏览器内 mock SSE（无需后端）
 // 原理：拦截 window.fetch 对 SSE_URL 的请求，用 ReadableStream 模拟服务端流式响应
 //   - 普通对话 payload: { threadId, ... } => 固定 md 文本流 + greet 工具调用
 //   - 工具提交 payload: { threadId, toolCallId, arguments } => Activity 流程 + ToolResult
+
+import { v4 as uuidv4 } from 'uuid'
 
 export const SSE_URL = '/mock-sse'
 
@@ -29,8 +31,8 @@ const MD_TEXT = `# AG-UI 综合案例
 AG-UI（Agent-User Interaction Protocol）标准化了 *AI Agent 后端* 与 *前端 UI* 之间的实时通信：
 
 - **生命周期事件**：RUN_STARTED / RUN_FINISHED / RUN_ERROR
-- **文本消息事件**：TEXT_MESSAGE_START → CONTENT → END
-- **工具调用事件**：TOOL_CALL_START → ARGS → END → RESULT
+- **文本消息事件**：TEXT_MESSAGE_CHUNK（流式增量）
+- **工具调用事件**：TOOL_CALL_CHUNK（流式入参）→ TOOL_CALL_RESULT
 - **活动事件**：ACTIVITY_SNAPSHOT / ACTIVITY_DELTA（JSON Patch 增量）
 
 > 精简版协议保留了上述核心事件，足以覆盖流式聊天、生成式 UI 与人机协作（Human-in-the-loop）等场景。
@@ -41,7 +43,7 @@ AG-UI（Agent-User Interaction Protocol）标准化了 *AI Agent 后端* 与 *�
 
 \`\`\`ts
 const engine = new ChatEngine()
-engine.subscribe((state) => console.log(state.status))
+engine.subscribe(() => console.log(engine.getState().status))
 await engine.send('/sse', {
   threadId: engine.getState().threadId,
   messages: engine.getState().messages,
@@ -52,8 +54,8 @@ await engine.send('/sse', {
 
 | 事件 | 关键字段 | 渲染结果 |
 | --- | --- | --- |
-| TEXT_MESSAGE_CONTENT | delta | Markdown 增量拼接 |
-| TOOL_CALL_END | toolCallId | 挂载工具组件（名字表单） |
+| TEXT_MESSAGE_CHUNK | delta | Markdown 增量拼接 |
+| TOOL_CALL_CHUNK | delta | 工具入参增量，run 结束后渲染名字表单 |
 | ACTIVITY_DELTA | patch | 流程步骤状态更新 |
 | TOOL_CALL_RESULT | content | 工具结果卡片 |
 
@@ -73,8 +75,8 @@ function chunks(str: string, size: number) {
 
 // 事件序列与原 SSE 服务一致
 async function* mockEvents(payload: Record<string, any>) {
-  const threadId = payload.threadId || crypto.randomUUID()
-  const runId = crypto.randomUUID()
+  const threadId = payload.threadId || uuidv4()
+  const runId = uuidv4()
   yield { type: 'RUN_STARTED', threadId, runId }
 
   // 模拟思考耗时：隔 2s 再下发内容，便于观察 pending 提示
@@ -82,20 +84,16 @@ async function* mockEvents(payload: Record<string, any>) {
 
   if (!payload.toolCallId) {
     // 普通对话：固定 md 文本流 + greet 工具调用（表单默认值张三）
-    const messageId = crypto.randomUUID()
-    const toolCallId = crypto.randomUUID()
-    yield { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' }
+    const messageId = uuidv4()
+    const toolCallId = uuidv4()
     for (const delta of chunks(MD_TEXT, 6)) {
-      yield { type: 'TEXT_MESSAGE_CONTENT', messageId, delta }
+      yield { type: 'TEXT_MESSAGE_CHUNK', messageId, role: 'assistant', delta }
       await sleep(30)
     }
-    yield { type: 'TEXT_MESSAGE_END', messageId }
-    yield { type: 'TOOL_CALL_START', toolCallId, toolCallName: 'greet', parentMessageId: messageId }
     for (const delta of chunks(JSON.stringify({ name: '张三' }), 4)) {
-      yield { type: 'TOOL_CALL_ARGS', toolCallId, delta }
+      yield { type: 'TOOL_CALL_CHUNK', toolCallId, toolCallName: 'greet', parentMessageId: messageId, delta }
       await sleep(60)
     }
-    yield { type: 'TOOL_CALL_END', toolCallId }
   } else {
     // 工具提交：payload 携带 toolCallId + arguments
     const { toolCallId } = payload
@@ -104,9 +102,9 @@ async function* mockEvents(payload: Record<string, any>) {
       name = JSON.parse(payload.arguments).name || ''
     } catch {}
     // 第二轮只回传 Activity + Result：toolCall 已在首轮挂载，
-    // 不重发 START/ARGS/END，避免多渲染一张表单
+    // 不重发 CHUNK，避免入参被重复追加
     // Activity：流程一 → 流程二 → 流程三
-    const messageId = crypto.randomUUID()
+    const messageId = uuidv4()
     const steps = [
       { name: '流程一', status: 'doing' },
       { name: '流程二', status: 'pending' },
@@ -119,7 +117,7 @@ async function* mockEvents(payload: Record<string, any>) {
       if (i + 1 < steps.length) patch.push({ op: 'replace', path: `/steps/${i + 1}/status`, value: 'doing' })
       yield { type: 'ACTIVITY_DELTA', messageId, activityType: 'process', patch }
     }
-    yield { type: 'TOOL_CALL_RESULT', messageId: crypto.randomUUID(), toolCallId, content: `你好，${name}`, role: 'tool' }
+    yield { type: 'TOOL_CALL_RESULT', messageId: uuidv4(), toolCallId, content: `你好，${name}`, role: 'tool' }
   }
 
   yield { type: 'RUN_FINISHED', threadId, runId }
@@ -357,18 +355,18 @@ const onFileChange = () => {
 ## name-form.vue
 ```vue
 <template>
-  <div class="name-form">
+  <div v-if="ready" class="name-form">
     <div class="name-form__row">
       <input v-model="name" class="name-form__input" type="text" placeholder="请输入名字（必填）"
-        :disabled="disabled || toolCall.streaming" @keyup.enter="submit" />
-      <button class="name-form__btn" type="button" :disabled="disabled || toolCall.streaming" @click="submit">确定</button>
+        :disabled="disabled" @keyup.enter="submit" />
+      <button class="name-form__btn" type="button" :disabled="disabled" @click="submit">确定</button>
     </div>
     <p v-if="error" class="name-form__error">{{ error }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import type { AssistantMessage, ToolCall } from 'chat-ag-ui-engine'
 import { useChatStore } from 'chat-ag-ui-vue'
 import { SSE_URL } from './mock-sse'
@@ -381,7 +379,6 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
-// 默认名字取自入参，挂载时解析一次（组件在 TOOL_CALL_END 后挂载，arguments 已完整）
 const parseName = (json: string) => {
   try {
     return JSON.parse(json)?.name || ''
@@ -391,11 +388,19 @@ const parseName = (json: string) => {
 }
 
 const store = useChatStore()
-const name = ref(parseName(props.toolCall.function.arguments))
+const ready = ref(false)
+const name = ref('')
 const error = ref('')
 
+// 锁存：首次脱离 pending/streaming 才渲染表单并解析默认名（此时 arguments 已完整），后续多轮不回退
+watch(() => store.state.status, (s) => {
+  if (ready.value || s === 'pending' || s === 'streaming') return
+  ready.value = true
+  name.value = parseName(props.toolCall.function.arguments)
+}, { immediate: true })
+
 const submit = async () => {
-  if (props.disabled || props.toolCall.streaming) return
+  if (props.disabled) return
   if (!name.value.trim()) {
     error.value = '请输入名字后再提交'
     return

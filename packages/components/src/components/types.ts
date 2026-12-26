@@ -26,3 +26,14 @@ export type CustomComponent =
   | Component<ToolCallComponentProps>
   | Component<ToolResultComponentProps>
   | Component<ActivityComponentProps>
+
+// 附件文件（chat-input / chat-attachments 共用）；缺 id 时由 chat-attachments 补齐
+export interface AttachmentFile {
+  id?: string
+  url?: string
+  base64?: string
+  filename?: string
+  mimetype?: string
+  size?: number
+  lastModified?: number
+}

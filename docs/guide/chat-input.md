@@ -12,12 +12,15 @@
 
 ### AttachmentFile
 
-| 字段     | 类型   | 说明                                       |
-| -------- | ------ | ------------------------------------------ |
-| url      | string | 文件 url     |
-| filename | string | 文件名（含后缀）  |
-| mimetype | string | MIME 类型，匹配文件图标优先用 mimetype 其次用 filename 的后缀 |
-| size     | number | 文件大小（字节）                           |
+| 字段         | 类型   | 说明                                       |
+| ------------ | ------ | ------------------------------------------ |
+| id           | string | 附件标识，缺省时由 ChatAttachments 自动补齐，删除以它为准 |
+| url          | string | 文件 url，优先于 base64     |
+| base64       | string | 小文件 base64 编码，无 url 时以 data 源发送 |
+| filename     | string | 文件名（含后缀）  |
+| mimetype     | string | MIME 类型，匹配文件图标优先用 mimetype 其次用 filename 的后缀 |
+| size         | number | 文件大小（字节）                           |
+| lastModified | number | 最后修改时间戳                           |
 
 ## 事件
 

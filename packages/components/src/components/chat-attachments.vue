@@ -3,8 +3,8 @@
     <div v-show="canLeft" class="chat-attachments__arrow" v-html="iconLeft"
       @click="trackRef?.scrollBy({ left: -176, behavior: 'smooth' })" />
     <div ref="trackRef" class="chat-attachments__track" @scroll="update">
-      <ChatAttachment v-for="(file, i) in files" :key="file.url || file.filename || i" v-bind="file" removable
-        @remove="files = files.filter((_, j) => j !== i)" />
+      <ChatAttachment v-for="file in files" :key="file.id" v-bind="file" removable
+        @remove="id => files = files.filter(f => f.id !== id)" />
     </div>
     <div v-show="canRight" class="chat-attachments__arrow" v-html="iconRight"
       @click="trackRef?.scrollBy({ left: 176, behavior: 'smooth' })" />
@@ -13,20 +13,20 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
 import ChatAttachment from './chat-attachment.vue'
+import type { AttachmentFile } from './types'
 import iconLeft from '@/assets/arrow-left.svg?raw'
 import iconRight from '@/assets/arrow-right.svg?raw'
 
 defineOptions({ name: 'ChatAttachments' })
 
-interface AttachmentFile {
-  url?: string
-  filename?: string
-  mimetype?: string
-  size?: number
-}
-
 const files = defineModel<AttachmentFile[]>('files', { default: () => [] })
+
+// 为缺 id 的附件原地补 id，列表 key 与删除都以 id 为准
+watch(files, (list) => {
+  for (const f of list) if (!f.id) f.id = uuidv4()
+}, { immediate: true, deep: true })
 
 const trackRef = ref<HTMLElement>()
 const canLeft = ref(false)

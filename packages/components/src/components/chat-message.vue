@@ -8,9 +8,10 @@
           <div v-if="item.type === 'text'" class="chat-message__text" :class="{ 'is-bubble': hasBubble }">
             {{ item.text }}
           </div>
-          <ChatAttachment v-else :url="item.source.value" :filename="item.metadata?.filename ?? ''"
-            :mimetype="item.metadata?.mimeType || (item.type === 'image' ? 'image/' : '')"
-            :size="item.metadata?.size ?? 0" />
+          <ChatAttachment v-else :id="item.id" :url="item.source.type === 'url' ? item.source.value : ''"
+            :base64="item.source.type === 'data' ? item.source.value : ''" :filename="item.metadata?.filename ?? ''"
+            :mimetype="item.source.mimeType || item.metadata?.mimeType || (item.type === 'image' ? 'image/' : '')"
+            :size="item.metadata?.size ?? 0" :last-modified="item.metadata?.lastModified" />
         </template>
       </template>
       <!-- AssistantMessage：content 走 markdown，toolCalls 按函数名找自定义组件 -->
@@ -20,9 +21,9 @@
           <MarkdownRender :content="message.content" :show-tooltips="false" />
         </div>
         <template v-for="toolCall in message.toolCalls ?? []" :key="toolCall.id">
-          <!-- streaming 期间 arguments 可能不完整，END 后再挂载工具组件 -->
+          <!-- toolCall 出现即挂载，arguments 流式追加，渲染时机由自定义组件自行决定 -->
           <component :is="customComponents[toolCall.function.name]"
-            v-if="customComponents[toolCall.function.name] && !toolCall.streaming"
+            v-if="customComponents[toolCall.function.name]"
             :message="message" :tool-call="toolCall" :disabled="disabled" />
         </template>
       </template>
@@ -45,7 +46,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { MarkdownRender } from 'markstream-vue'
-import type { AGUIMessage, InputContent } from 'chat-ag-ui-engine'
+import type { AGUIMessage, ContentPart } from 'chat-ag-ui-engine'
 import ChatAttachment from './chat-attachment.vue'
 import type { CustomComponent } from './types'
 
@@ -64,8 +65,8 @@ const props = withDefaults(defineProps<{
   disabled: false
 })
 
-// string content 归一为 text 项，与 InputContent[] 统一走 v-for
-const userContents = computed<InputContent[]>(() => {
+// string content 归一为 text 项，与 ContentPart[] 统一走 v-for
+const userContents = computed<ContentPart[]>(() => {
   if (props.message.role !== 'user') return []
   return typeof props.message.content === 'string'
     ? [{ type: 'text', text: props.message.content }]

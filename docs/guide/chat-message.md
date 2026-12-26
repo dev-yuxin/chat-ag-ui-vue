@@ -54,13 +54,15 @@ export type CustomComponent =
 
 ```
 
+工具组件在 toolCall 出现时即挂载，`toolCall.function.arguments` 流式追加，可能为空或不完整 JSON。自定义组件需容忍不完整入参，自行决定渲染时机（如解析成功后再渲染表单）。
+
 ## ChatMessages
 
 AGUIMessage 消息列表渲染。默认用户消息带 bubble 靠右，其它消息靠左。
 
 | 属性名           | 类型                            | 默认值 | 说明   |
 | ---------------- | ------------------------------- | ------ | --------------- |
-| messages          | AGUIMessage                     | —      | 消息对象，按 role 分发渲染 |
+| messages          | AGUIMessage[]                   | —      | 消息列表，逐条按 role 分发渲染 |
 | customComponents | Record<string, CustomComponent> | {}     | 自定义组件映射 |
 | disabled         | boolean \| string[] \| "onlyLast" | "onlyLast"  | bool 全量禁用/启用；string[] 按 id 禁用；onlyLast 仅最后一条可用 |
 

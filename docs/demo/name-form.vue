@@ -1,16 +1,16 @@
 <template>
-  <div class="name-form">
+  <div v-if="ready" class="name-form">
     <div class="name-form__row">
       <input v-model="name" class="name-form__input" type="text" placeholder="请输入名字（必填）"
-        :disabled="disabled || toolCall.streaming" @keyup.enter="submit" />
-      <button class="name-form__btn" type="button" :disabled="disabled || toolCall.streaming" @click="submit">确定</button>
+        :disabled="disabled" @keyup.enter="submit" />
+      <button class="name-form__btn" type="button" :disabled="disabled" @click="submit">确定</button>
     </div>
     <p v-if="error" class="name-form__error">{{ error }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import type { AssistantMessage, ToolCall } from 'chat-ag-ui-engine'
 import { useChatStore } from 'chat-ag-ui-vue'
 import { SSE_URL } from './mock-sse'
@@ -23,7 +23,6 @@ const props = defineProps<{
   disabled: boolean
 }>()
 
-// 默认名字取自入参，挂载时解析一次（组件在 TOOL_CALL_END 后挂载，arguments 已完整）
 const parseName = (json: string) => {
   try {
     return JSON.parse(json)?.name || ''
@@ -33,11 +32,19 @@ const parseName = (json: string) => {
 }
 
 const store = useChatStore()
-const name = ref(parseName(props.toolCall.function.arguments))
+const ready = ref(false)
+const name = ref('')
 const error = ref('')
 
+// 锁存：首次脱离 pending/streaming 才渲染表单并解析默认名（此时 arguments 已完整），后续多轮不回退
+watch(() => store.state.status, (s) => {
+  if (ready.value || s === 'pending' || s === 'streaming') return
+  ready.value = true
+  name.value = parseName(props.toolCall.function.arguments)
+}, { immediate: true })
+
 const submit = async () => {
-  if (props.disabled || props.toolCall.streaming) return
+  if (props.disabled) return
   if (!name.value.trim()) {
     error.value = '请输入名字后再提交'
     return

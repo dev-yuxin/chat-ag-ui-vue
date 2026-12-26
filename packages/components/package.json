@@ -1,6 +1,6 @@
 {
   "name": "chat-ag-ui-vue",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "基于 ag-ui 协议的 vue 组件库",
   "type": "module",
   "files": [
@@ -34,7 +34,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "chat-ag-ui-engine": "^1.0.0"
+    "chat-ag-ui-engine": "^1.0.1",
+    "uuid": "^14.0.3"
   },
   "peerDependencies": {
     "markstream-vue": "^2.0.41",

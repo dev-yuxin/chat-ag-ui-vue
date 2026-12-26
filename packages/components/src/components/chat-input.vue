@@ -17,19 +17,15 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { InputContent, UserMessage } from 'chat-ag-ui-engine'
+import type { ContentPart, UserMessage } from 'chat-ag-ui-engine'
+import { v4 as uuidv4 } from 'uuid'
 import ChatAttachments from './chat-attachments.vue'
+import type { AttachmentFile } from './types'
+import { isImageFile } from './utils'
 import iconSend from '@/assets/send.svg?raw'
 import iconStop from '@/assets/stop.svg?raw'
 
 defineOptions({ name: 'ChatInput' })
-
-interface AttachmentFile {
-  url?: string
-  filename?: string
-  mimetype?: string
-  size?: number
-}
 
 const props = withDefaults(defineProps<{
   loading?: boolean
@@ -54,24 +50,24 @@ const doSend = () => {
     return
   }
   const trimmed = text.value.trim()
-  if (!trimmed && !files.value.length) {
+  if (!canSend.value) {
     emit('send', null, '请输入内容')
     return
   }
-  // 有附件时 content 为 InputContent[]，纯文本时为 string
-  const contents: InputContent[] = trimmed ? [{ type: 'text', text: trimmed }] : []
-  const imageExts = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif']
+  // 有附件时 content 为 ContentPart[]，纯文本时为 string
+  const contents: ContentPart[] = trimmed ? [{ type: 'text', text: trimmed }] : []
   for (const file of files.value) {
-    const ext = file.filename?.split('.').pop()?.toLowerCase() ?? ''
-    // 与 chat-attachment 一致：mimetype 缺失时按后缀兜底判图片
-    const isImage = file.mimetype?.startsWith('image/') || imageExts.includes(ext)
-    const source = { type: 'url' as const, value: file.url ?? '' }
+    const isImage = isImageFile(file.filename, file.mimetype)
+    // url 优先；仅 base64 的小文件走 data 源（引擎要求 mimeType 必填）
+    const source = file.url || !file.base64
+      ? { type: 'url' as const, value: file.url ?? '' }
+      : { type: 'data' as const, value: file.base64, mimeType: file.mimetype ?? '' }
     contents.push(isImage
-      ? { type: 'image', source }
-      : { type: 'document', source, metadata: { mimeType: file.mimetype, filename: file.filename, size: file.size } })
+      ? { type: 'image', id: file.id, source }
+      : { type: 'document', id: file.id, source, metadata: { mimeType: file.mimetype, filename: file.filename, size: file.size, lastModified: file.lastModified } })
   }
   const userMessage: UserMessage = {
-    id: crypto.randomUUID(),
+    id: uuidv4(),
     role: 'user',
     timestamp: Date.now(),
     content: files.value.length ? contents : trimmed

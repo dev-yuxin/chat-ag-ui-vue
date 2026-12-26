@@ -1,19 +1,23 @@
 <template>
-  <div class="chat-attachment" :class="{ 'is-clickable': url }" @click="onClick">
+  <div class="chat-attachment" :class="{ 'is-clickable': src }" @click="onClick"
+    @mouseenter="hovered = true" @mouseleave="hovered = false">
     <div class="chat-attachment__left">
-      <img v-if="isImage && url && !failed" :src="url" class="chat-attachment__icon" @error="failed = true" />
+      <img v-if="isImage && src && !failed" :src="src" class="chat-attachment__icon" @error="failed = true" />
       <span v-else class="chat-attachment__icon" v-html="icon" />
     </div>
     <div class="chat-attachment__meta">
       <div class="chat-attachment__name" :title="filename">{{ filename }}</div>
       <div class="chat-attachment__size">{{ sizeText }}</div>
     </div>
-    <div v-if="removable" class="chat-attachment__remove" v-html="iconClose" @click.stop="emit('remove')"></div>
+    <div v-if="removable" v-show="hovered" class="chat-attachment__remove" v-html="iconClose"
+      @click.stop="emit('remove', id)"></div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
+import { fileExt, isImageFile } from './utils'
 import iconWord from '@/assets/file-word.svg?raw'
 import iconPpt from '@/assets/file-ppt.svg?raw'
 import iconExcel from '@/assets/file-excel.svg?raw'
@@ -26,24 +30,39 @@ import iconClose from '@/assets/close.svg?raw'
 defineOptions({ name: 'ChatAttachment' })
 
 const props = withDefaults(defineProps<{
+  id?: string
   url?: string
+  base64?: string
   filename?: string
   mimetype?: string
   size?: number
+  lastModified?: number
   removable?: boolean
-}>(), { url: '', filename: '', mimetype: '', size: 0, removable: false })
+}>(), { id: '', url: '', base64: '', filename: '', mimetype: '', size: 0, lastModified: 0, removable: false })
 
-const emit = defineEmits<{ remove: [] }>()
+const emit = defineEmits<{ remove: [id: string] }>()
 
-const ext = computed(() => props.filename.split('.').pop()?.toLowerCase() ?? '')
+// 未传 id 时本地生成兜底，删除事件以 id 为准
+const localId = uuidv4()
+const id = computed(() => props.id || localId)
 
-// mimetype 缺失时，常用图片后缀也按图片处理
-const isImage = computed(() => props.mimetype.startsWith('image/')
-  || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'].includes(ext.value))
+// url 优先；小文件只有 base64 时拼 data URL 供预览/下载
+const src = computed(() => props.url
+  || (props.base64 ? `data:${props.mimetype || 'application/octet-stream'};base64,${props.base64}` : ''))
+
+const ext = computed(() => fileExt(props.filename))
+
+const isImage = computed(() => isImageFile(props.filename, props.mimetype))
+
+// svg 顶层打开会执行内嵌脚本，点击一律走下载，仅缩略图预览
+const isSvg = computed(() => props.mimetype.includes('svg') || ext.value === 'svg')
+
+// 移入显示删除按钮，移出隐藏；触屏点按卡片触发模拟 mouseenter 并粘住，点按他处移出
+const hovered = ref(false)
 
 const failed = ref(false)
-// url 变化（如流式补全）后重试加载
-watch(() => props.url, () => (failed.value = false))
+// src 变化（如流式补全）后重试加载
+watch(src, () => (failed.value = false))
 
 const icon = computed(() => {
   if (isImage.value && failed.value) return iconImageBroken
@@ -70,22 +89,41 @@ const icon = computed(() => {
   return MIME_ICONS[props.mimetype] ?? EXT_ICONS[ext.value] ?? iconDefault
 })
 
-// 满 1MB 转 MB，满 1KB 转 KB，否则按字节
+// 满 1MB 转 MB，满 1KB 转 KB，否则按字节；size 缺省时按 base64 长度估算（扣除 padding）
 const sizeText = computed(() => {
-  if (props.size >= 1024 * 1024) return `${(props.size / 1024 / 1024).toFixed(1)} MB`
-  if (props.size >= 1024) return `${Math.round(props.size / 1024)} KB`
-  return `${props.size} B`
+  let size = props.size
+  if (!size && props.base64) {
+    const padding = props.base64.endsWith('==') ? 2 : props.base64.endsWith('=') ? 1 : 0
+    size = Math.floor(props.base64.length * 3 / 4) - padding
+  }
+  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`
+  if (size >= 1024) return `${Math.round(size / 1024)} KB`
+  return `${size} B`
 })
 
 const onClick = () => {
-  if (!props.url) return
-  // 图片新页签打开预览，不触发下载
-  if (isImage.value) {
-    window.open(props.url, '_blank', 'noopener')
+  if (!src.value) return
+  // 图片新页签打开预览，不触发下载；svg 落入下方下载分支
+  if (isImage.value && !isSvg.value) {
+    // base64 来源：浏览器禁止顶层导航到 data: URL，转 Blob URL 打开
+    if (!props.url && props.base64) {
+      try {
+        const bytes = Uint8Array.from(atob(props.base64), (c) => c.charCodeAt(0))
+        const blob = new Blob([bytes], { type: props.mimetype || `image/${ext.value}` })
+        const blobUrl = URL.createObjectURL(blob)
+        window.open(blobUrl, '_blank', 'noopener')
+        // 延时释放，给新页签留加载时间
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
+      } catch {
+        // 非法 base64 静默忽略
+      }
+      return
+    }
+    window.open(src.value, '_blank', 'noopener')
     return
   }
   const a = document.createElement('a')
-  a.href = props.url
+  a.href = src.value
   a.download = props.filename
   // 跨域资源 download 属性无效，退化为新标签打开
   a.target = '_blank'
@@ -160,7 +198,6 @@ const onClick = () => {
     position: absolute;
     top: -7px;
     right: -7px;
-    display: none;
     width: 15px;
     height: 15px;
     color: rgba(0, 0, 0, 0.9);
@@ -171,10 +208,6 @@ const onClick = () => {
       width: 100%;
       height: 100%;
     }
-  }
-
-  &:hover &__remove {
-    display: block;
   }
 }
 </style>
